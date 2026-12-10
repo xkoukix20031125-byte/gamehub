@@ -1,3 +1,4 @@
+
 {
   "name": "game-hub",
   "version": "1.0.0",
@@ -8,6 +9,8 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
-    "express": "^4.21.2"
+    "adm-zip": "^0.5.16",
+    "express": "^4.21.2",
+    "multer": "^2.0.2"
   }
 }
