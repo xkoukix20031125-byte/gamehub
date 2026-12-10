@@ -301,21 +301,32 @@ app.post(
 
       res.status(201).json(formatGame(data));
 
+    
     } catch (error) {
       if (uploadedPaths.length > 0) {
-        await supabase.storage
+        const { error: cleanupError } = await supabase.storage
           .from(BUCKET)
           .remove(uploadedPaths);
+
+        if (cleanupError) {
+          console.error("Cleanup error:", cleanupError);
+        }
       }
 
-      console.error("ZIP upload error:", error);
+      console.error("ZIP upload error details:", {
+        message: error.message,
+        statusCode: error.statusCode,
+        error: error.error,
+        details: error.details,
+        hint: error.hint
+      });
 
       res.status(500).json({
-        error: "Game upload failed"
+        error: "Game upload failed",
+        details: error.message || "Unknown error"
       });
     }
-  }
-);
+
 
 // ゲーム編集
 app.put("/api/games/:id", adminAuth, async (req, res) => {
