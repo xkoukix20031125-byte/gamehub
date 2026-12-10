@@ -17,6 +17,7 @@ h1{font-size:27px}
 h2{font-size:19px;margin-top:0}
 label{display:block;margin:16px 0 7px;color:#cbd5e1}
 input,select{width:100%;padding:13px;border-radius:8px;border:1px solid #40516e;background:#0b1020;color:white;font-size:15px}
+input[type=file]{padding:10px}
 button{padding:12px 18px;border:0;border-radius:8px;background:#2563eb;color:white;font-weight:bold;cursor:pointer}
 button:hover{background:#3b82f6}
 button.delete{background:#dc2626}
@@ -25,7 +26,8 @@ button.edit{background:#475569}
 .item{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid #334155;padding:15px 0}
 .item small{display:block;color:#94a3b8;margin-top:5px;overflow-wrap:anywhere}
 .actions{display:flex;gap:8px}
-#status{margin-top:15px;color:#93c5fd}
+#status,#uploadStatus{margin-top:15px;color:#93c5fd}
+.hint{color:#94a3b8;font-size:13px;line-height:1.6}
 </style>
 </head>
 <body>
@@ -33,16 +35,21 @@ button.edit{background:#475569}
 <div class="logo">🎮 GAME HUB ADMIN</div>
 <a href="/">サイトへ戻る →</a>
 </header>
+
 <main>
 <h1>ゲーム管理</h1>
+
 <div class="card">
 <h2 id="formTitle">＋ ゲームを追加</h2>
 <form id="gameForm">
 <input type="hidden" id="gameId">
+
 <label for="name">ゲーム名</label>
 <input id="name" required maxlength="80" placeholder="例：My Game">
+
 <label for="url">ゲームURL</label>
 <input id="url" type="url" required maxlength="2048" placeholder="https://example.com/game">
+
 <label for="category">ジャンル</label>
 <select id="category">
 <option>アクション</option>
@@ -52,51 +59,96 @@ button.edit{background:#475569}
 <option>スポーツ</option>
 <option>その他</option>
 </select>
+
 <button class="submit" type="submit">保存する</button>
 <button type="button" class="edit" id="cancelEdit" hidden>編集をキャンセル</button>
 </form>
 <p id="status"></p>
 </div>
+
+<div class="card">
+<h2>📦 HTML5ゲームをアップロード</h2>
+<p class="hint">
+HTML5ゲームのZIPファイルを登録できます。<br>
+ZIPファイルの一番上の階層に index.html を入れてください。
+</p>
+
+<form id="uploadForm">
+<label for="uploadName">ゲーム名</label>
+<input id="uploadName" required maxlength="80" placeholder="例：My HTML5 Game">
+
+<label for="uploadCategory">ジャンル</label>
+<select id="uploadCategory">
+<option>アクション</option>
+<option>パズル</option>
+<option>レース</option>
+<option>アドベンチャー</option>
+<option>スポーツ</option>
+<option>その他</option>
+</select>
+
+<label for="zipFile">ゲームのZIPファイル</label>
+<input id="zipFile" type="file" accept=".zip,application/zip" required>
+
+<p class="hint">ZIPファイルは最大50MBです。</p>
+<button class="submit" type="submit" id="uploadButton">ZIPをアップロード</button>
+</form>
+<p id="uploadStatus"></p>
+</div>
+
 <div class="card">
 <h2>登録済みゲーム</h2>
 <div id="gameList">読み込み中...</div>
 </div>
 </main>
+
 <script>
 const form = document.getElementById("gameForm");
 const statusArea = document.getElementById("status");
+const uploadStatus = document.getElementById("uploadStatus");
 const list = document.getElementById("gameList");
 let games = [];
 
-function authHeaders(){
- const password = sessionStorage.getItem("gameHubPassword");
- if(!password) return null;
- return {
-  "Authorization":"Basic "+btoa("admin:"+password),
-  "Content-Type":"application/json"
+function authHeaders(json=true){
+ const password=sessionStorage.getItem("gameHubPassword");
+ if(!password)return null;
+
+ const headers={
+  "Authorization":"Basic "+btoa("admin:"+password)
  };
+
+ if(json)headers["Content-Type"]="application/json";
+ return headers;
 }
 
 async function api(url,options={}){
- const headers=authHeaders();
- if(!headers) throw new Error("パスワードを入力してください");
+ const headers=authHeaders(!(options.body instanceof FormData));
+
+ if(!headers)throw new Error("パスワードを入力してください");
+
  const response=await fetch(url,{
   ...options,
   headers:{...headers,...options.headers}
  });
- if(response.status===401) {
+
+ if(response.status===401){
   sessionStorage.removeItem("gameHubPassword");
-  throw new Error("認証に失敗しました。再ログインしてください");
+  throw new Error("認証に失敗しました。再ログインしてください。");
  }
+
  const data=await response.json().catch(()=>({}));
- if(!response.ok) throw new Error(data.error||"通信エラー");
+
+ if(!response.ok)throw new Error(data.error||"通信エラー");
+
  return data;
 }
 
 async function login(){
  const password=prompt("管理パスワードを入力してください");
- if(!password) return;
+ if(!password)return;
+
  sessionStorage.setItem("gameHubPassword",password);
+
  try{
   await loadGames();
  }catch(error){
@@ -112,29 +164,43 @@ async function loadGames(){
 
 function renderGames(){
  list.replaceChildren();
+
  if(!games.length){
   list.textContent="登録されたゲームはありません。";
   return;
  }
+
  games.forEach(game=>{
   const item=document.createElement("div");
   item.className="item";
+
   const info=document.createElement("div");
   const title=document.createElement("strong");
   title.textContent=game.name;
+
+  const detail=document.createElement("small");
+  detail.textContent=
+   (game.category||"その他")+" ／ "+
+   (game.gameType==="html5"?"HTML5 ZIP":"URL登録");
+
   const url=document.createElement("small");
-  url.textContent=game.url;
-  info.append(title,url);
+  url.textContent=game.url||"";
+
+  info.append(title,detail,url);
+
   const actions=document.createElement("div");
   actions.className="actions";
+
   const edit=document.createElement("button");
   edit.className="edit";
   edit.textContent="編集";
   edit.onclick=()=>editGame(game.id);
+
   const del=document.createElement("button");
   del.className="delete";
   del.textContent="削除";
   del.onclick=()=>deleteGame(game.id);
+
   actions.append(edit,del);
   item.append(info,actions);
   list.append(item);
@@ -143,23 +209,32 @@ function renderGames(){
 
 form.addEventListener("submit",async event=>{
  event.preventDefault();
+
  const id=document.getElementById("gameId").value;
+
  const payload={
   name:document.getElementById("name").value.trim(),
   url:document.getElementById("url").value.trim(),
   category:document.getElementById("category").value
  };
+
  try{
-  await api(id?"/api/games/"+encodeURIComponent(id):"/api/games",{
-   method:id?"PUT":"POST",
-   body:JSON.stringify(payload)
-  });
+  await api(
+   id?"/api/games/"+encodeURIComponent(id):"/api/games",
+   {
+    method:id?"PUT":"POST",
+    body:JSON.stringify(payload)
+   }
+  );
+
   form.reset();
   document.getElementById("gameId").value="";
   document.getElementById("formTitle").textContent="＋ ゲームを追加";
   document.getElementById("cancelEdit").hidden=true;
+
   statusArea.textContent="保存しました！";
   await loadGames();
+
  }catch(error){
   statusArea.textContent=error.message;
  }
@@ -168,12 +243,14 @@ form.addEventListener("submit",async event=>{
 function editGame(id){
  const game=games.find(g=>g.id===id);
  if(!game)return;
+
  document.getElementById("gameId").value=game.id;
  document.getElementById("name").value=game.name;
- document.getElementById("url").value=game.url;
- document.getElementById("category").value=game.category;
+ document.getElementById("url").value=game.url||"";
+ document.getElementById("category").value=game.category||"その他";
  document.getElementById("formTitle").textContent="ゲームを編集";
  document.getElementById("cancelEdit").hidden=false;
+
  window.scrollTo({top:0,behavior:"smooth"});
 }
 
@@ -186,14 +263,71 @@ document.getElementById("cancelEdit").onclick=()=>{
 
 async function deleteGame(id){
  if(!confirm("このゲームを削除しますか？"))return;
+
  try{
-  await api("/api/games/"+encodeURIComponent(id),{method:"DELETE"});
+  await api("/api/games/"+encodeURIComponent(id),{
+   method:"DELETE"
+  });
+
   statusArea.textContent="削除しました。";
   await loadGames();
+
  }catch(error){
   statusArea.textContent=error.message;
  }
 }
+
+document.getElementById("uploadForm").addEventListener("submit",async event=>{
+ event.preventDefault();
+
+ const name=document.getElementById("uploadName").value.trim();
+ const category=document.getElementById("uploadCategory").value;
+ const file=document.getElementById("zipFile").files[0];
+
+ if(!file){
+  uploadStatus.textContent="ZIPファイルを選択してください。";
+  return;
+ }
+
+ if(!file.name.toLowerCase().endsWith(".zip")){
+  uploadStatus.textContent="ZIPファイルを選択してください。";
+  return;
+ }
+
+ if(file.size>50*1024*1024){
+  uploadStatus.textContent="ファイルサイズは50MB以下にしてください。";
+  return;
+ }
+
+ const formData=new FormData();
+ formData.append("name",name);
+ formData.append("category",category);
+ formData.append("file",file);
+
+ const button=document.getElementById("uploadButton");
+ button.disabled=true;
+ button.textContent="アップロード中...";
+ uploadStatus.textContent="アップロードしています。少し待ってね！";
+
+ try{
+  await api("/api/games/upload",{
+   method:"POST",
+   body:formData
+  });
+
+  uploadStatus.textContent="アップロード成功！ゲームを登録しました。";
+  document.getElementById("uploadForm").reset();
+
+  await loadGames();
+
+ }catch(error){
+  uploadStatus.textContent="エラー："+error.message;
+
+ }finally{
+  button.disabled=false;
+  button.textContent="ZIPをアップロード";
+ }
+});
 
 login();
 </script>
