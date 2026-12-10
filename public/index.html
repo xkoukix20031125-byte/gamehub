@@ -1,1 +1,144 @@
 
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAME HUB</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1020;color:#fff;font-family:Arial,sans-serif}
+header{padding:22px 6%;background:#111a30;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.logo{font-size:27px;font-weight:900;letter-spacing:2px;color:#60a5fa}
+nav a{color:#cbd5e1;text-decoration:none;margin-left:18px}
+main{max-width:1200px;margin:auto;padding:30px 20px}
+.hero{padding:28px;border-radius:18px;background:linear-gradient(120deg,#1d4ed8,#4338ca);margin-bottom:30px}
+.hero h1{font-size:32px;margin:0 0 10px}
+.hero p{color:#dbeafe}
+h2{font-size:21px;margin:28px 0 16px}
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}
+.game{background:#17233b;border:1px solid #293957;border-radius:14px;padding:18px;cursor:pointer;color:white;text-align:left;transition:.2s}
+.game:hover{transform:translateY(-4px);border-color:#60a5fa;background:#1e3152}
+.game .emoji{font-size:35px;display:block;margin-bottom:12px}
+.game strong{font-size:16px}
+.game small{display:block;color:#94a3b8;margin-top:7px}
+.player{margin-top:35px;background:#111a30;border:1px solid #293957;border-radius:16px;padding:18px}
+.player-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#gameTitle{font-size:20px;font-weight:bold}
+#screen{width:100%;height:min(65vh,650px);min-height:300px;background:#050914;border:0;border-radius:10px;margin-top:15px}
+.controls{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+button{border:0;border-radius:9px;padding:11px 16px;background:#2563eb;color:white;font-weight:bold;cursor:pointer}
+button:hover{background:#3b82f6}
+button.secondary{background:#334155}
+button:disabled{opacity:.5;cursor:not-allowed}
+.empty{color:#94a3b8;padding:25px;background:#17233b;border-radius:12px}
+footer{text-align:center;color:#64748b;padding:30px}
+@media(max-width:600px){header{padding:18px}nav a{margin-left:10px}main{padding:20px 14px}.hero h1{font-size:25px}}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">🎮 GAME HUB</div>
+<nav>
+<a href="/">ホーム</a>
+<a href="/admin">管理画面</a>
+</nav>
+</header>
+
+<main>
+<section class="hero">
+<h1>PLAY YOUR GAMES.</h1>
+<p>お気に入りのゲームを、ここからプレイしよう。</p>
+</section>
+
+<h2>🎮 ゲーム一覧</h2>
+<div id="games" class="games">
+<div class="empty">ゲームを読み込み中...</div>
+</div>
+
+<section class="player" id="player">
+<div class="player-head">
+<div id="gameTitle">ゲームを選択してください</div>
+</div>
+<iframe id="screen" title="Game Player"
+allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write"
+allowfullscreen
+referrerpolicy="strict-origin-when-cross-origin"
+src="about:blank"></iframe>
+<div class="controls">
+<button onclick="goFullscreen()">⛶ 全画面表示</button>
+<button class="secondary" onclick="reloadGame()">↻ 再読み込み</button>
+<button class="secondary" onclick="closeGame()">✕ 閉じる</button>
+</div>
+</section>
+</main>
+
+<footer>GAME HUB © 2026</footer>
+
+<script>
+let currentGame = null;
+
+async function loadGames(){
+ const area = document.getElementById("games");
+ try{
+  const response = await fetch("/api/games");
+  if(!response.ok) throw new Error("読み込み失敗");
+  const games = await response.json();
+  area.replaceChildren();
+
+  if(!games.length){
+   area.innerHTML = '<div class="empty">まだゲームがありません。管理画面から追加してください。</div>';
+   return;
+  }
+
+  games.forEach(game=>{
+   const button = document.createElement("button");
+   button.className = "game";
+   const emoji = document.createElement("span");
+   emoji.className = "emoji";
+   emoji.textContent = "🎮";
+   const name = document.createElement("strong");
+   name.textContent = game.name;
+   const category = document.createElement("small");
+   category.textContent = game.category || "その他";
+   button.append(emoji,name,category);
+   button.addEventListener("click",()=>playGame(game));
+   area.appendChild(button);
+  });
+ }catch(error){
+  area.textContent = "ゲーム一覧を読み込めませんでした。";
+ }
+}
+
+function playGame(game){
+ currentGame = game;
+ document.getElementById("gameTitle").textContent = game.name;
+ document.getElementById("screen").src = game.url;
+ document.getElementById("player").scrollIntoView({behavior:"smooth"});
+}
+
+function goFullscreen(){
+ const frame = document.getElementById("screen");
+ if(frame.requestFullscreen){
+  frame.requestFullscreen().catch(()=>alert("全画面表示できませんでした。"));
+ }
+}
+
+function reloadGame(){
+ if(currentGame){
+  const frame = document.getElementById("screen");
+  frame.src = currentGame.url;
+ }
+}
+
+function closeGame(){
+ currentGame = null;
+ document.getElementById("screen").src = "about:blank";
+ document.getElementById("gameTitle").textContent = "ゲームを選択してください";
+}
+
+loadGames();
+</script>
+</body>
+</html>
+
