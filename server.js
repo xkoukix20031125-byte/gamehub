@@ -14,7 +14,7 @@ const supabase = createClient(
   process.env.SUPABASE_SECRET_KEY
 );
 
-const BUCKET = "game-files";
+const BUCKET = "game-file";
 const MAX_ZIP_SIZE = 50 * 1024 * 1024;
 const MAX_TOTAL_SIZE = 100 * 1024 * 1024;
 const MAX_FILES = 300;
